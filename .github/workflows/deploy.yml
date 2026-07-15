@@ -1,0 +1,124 @@
+name: Build Docker Image with Native Commands
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  REPO_NAME: ${{ github.repository_owner }}
+  FRONTEND: frontend
+  BACKEND: springboot-app
+  DATABASE: mysql-docker-db
+  TAG: latest
+
+jobs:
+  build:
+    name: Build and Push Docker Images
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        run: |
+          echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build Frontend Image
+        run: |
+          docker build \
+            -t $REGISTRY/$REPO_NAME/$FRONTEND:$TAG \
+            ./frontend
+
+      - name: Build Backend Image
+        run: |
+          docker build \
+            -t $REGISTRY/$REPO_NAME/$BACKEND:$TAG \
+            ./backend/springboot-app
+
+      - name: Build Database Image
+        run: |
+          docker build \
+            -t $REGISTRY/$REPO_NAME/$DATABASE:$TAG \
+            ./database
+
+      - name: Push Images
+        run: |
+          docker push $REGISTRY/$REPO_NAME/$FRONTEND:$TAG
+          docker push $REGISTRY/$REPO_NAME/$BACKEND:$TAG
+          docker push $REGISTRY/$REPO_NAME/$DATABASE:$TAG
+
+  deploy:
+    name: Deploy to EC2
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > key.pem
+          chmod 600 key.pem
+
+      - name: Deploy Application
+        run: |
+          ssh -o StrictHostKeyChecking=no -i key.pem ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << EOF
+
+          echo "${{ secrets.GHCR_PAT }}" | sudo docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+          sudo docker system prune -af
+
+          sudo docker network inspect app-network >/dev/null 2>&1 || sudo docker network create app-network
+
+          sudo docker pull $REGISTRY/$REPO_NAME/$FRONTEND:$TAG
+          sudo docker pull $REGISTRY/$REPO_NAME/$BACKEND:$TAG
+          sudo docker pull $REGISTRY/$REPO_NAME/$DATABASE:$TAG
+
+          sudo docker rm -f frontend backend mysql-db || true
+
+          echo "Starting MySQL..."
+
+          sudo docker run -d \
+            --name mysql-db \
+            --network app-network \
+            -e MYSQL_ROOT_PASSWORD=${{ secrets.DB_ROOT_PASSWORD }} \
+            -e MYSQL_DATABASE=appdb \
+            -e MYSQL_USER=${{ secrets.DB_USER }} \
+            -e MYSQL_PASSWORD=${{ secrets.DB_PASSWORD }} \
+            -v db_data:/var/lib/mysql \
+            $REGISTRY/$REPO_NAME/$DATABASE:$TAG
+
+          echo "Waiting for MySQL..."
+          sleep 25
+
+          echo "Starting Backend..."
+
+          sudo docker run -d \
+            --name backend \
+            --network app-network \
+            -p 8080:8080 \
+            -e SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/appdb \
+            -e SPRING_DATASOURCE_USERNAME=${{ secrets.DB_USER }} \
+            -e SPRING_DATASOURCE_PASSWORD=${{ secrets.DB_PASSWORD }} \
+            $REGISTRY/$REPO_NAME/$BACKEND:$TAG
+
+          echo "Starting Frontend..."
+
+          sudo docker run -d \
+            --name frontend \
+            --network app-network \
+            -p 80:80 \
+            $REGISTRY/$REPO_NAME/$FRONTEND:$TAG
+
+          echo "Running Containers"
+          sudo docker ps -a
+
+          EOF
