@@ -89,10 +89,10 @@ jobs:
           sudo docker run -d \
             --name mysql-db \
             --network app-network \
-            -e MYSQL_ROOT_PASSWORD=${{ secrets.DB_ROOT_PASSWORD }}
-            -e MYSQL_DATABASE=threetierdb
-            -e MYSQL_USER=${{ secrets.DB_USER }}
-            -e MYSQL_PASSWORD=${{ secrets.DB_PASSWORD }}
+            -e MYSQL_ROOT_PASSWORD=${{ secrets.DB_ROOT_PASSWORD }} \
+            -e MYSQL_DATABASE=threetierdb \
+            -e MYSQL_USER=${{ secrets.DB_USER }} \
+            -e MYSQL_PASSWORD=${{ secrets.DB_PASSWORD }} \
             -v db_data:/var/lib/mysql \
             $REGISTRY/$REPO_NAME/$DATABASE:$TAG
 
@@ -105,7 +105,7 @@ jobs:
             --name backend \
             --network app-network \
             -p 8080:8080 \
-            -e SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/appdb \
+            -e SPRING_DATASOURCE_URL=jdbc:mysql://mysql-db:3306/threetierdb \
             -e SPRING_DATASOURCE_USERNAME=${{ secrets.DB_USER }} \
             -e SPRING_DATASOURCE_PASSWORD=${{ secrets.DB_PASSWORD }} \
             $REGISTRY/$REPO_NAME/$BACKEND:$TAG
