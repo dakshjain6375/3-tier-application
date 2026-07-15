@@ -38,7 +38,7 @@ jobs:
             -t $REGISTRY/$REPO_NAME/$FRONTEND:$TAG \
             ./frontend
 
-      - name: Build Backend Image
+      - name: Build Backend 
         run: |
           docker build \
             -t $REGISTRY/$REPO_NAME/$BACKEND:$TAG \
