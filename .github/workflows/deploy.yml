@@ -89,10 +89,10 @@ jobs:
           sudo docker run -d \
             --name mysql-db \
             --network app-network \
-            -e MYSQL_ROOT_PASSWORD=${{ secrets.DB_ROOT_PASSWORD }} \
-            -e MYSQL_DATABASE=appdb \
-            -e MYSQL_USER=${{ secrets.DB_USER }} \
-            -e MYSQL_PASSWORD=${{ secrets.DB_PASSWORD }} \
+            -e MYSQL_ROOT_PASSWORD=${{ secrets.DB_ROOT_PASSWORD }}
+            -e MYSQL_DATABASE=threetierdb
+            -e MYSQL_USER=${{ secrets.DB_USER }}
+            -e MYSQL_PASSWORD=${{ secrets.DB_PASSWORD }}
             -v db_data:/var/lib/mysql \
             $REGISTRY/$REPO_NAME/$DATABASE:$TAG
 
